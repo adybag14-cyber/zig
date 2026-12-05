@@ -138,6 +138,12 @@ build_host_toolchain() {
 
   mkdir -p "$ROOTDIR/out/build-zig-host"
   cd "$ROOTDIR/out/build-zig-host"
+  # zig2 has no fmt command for documentation examples. The full host compiler
+  # builds the docs during each release install below.
+  local host_build_args="-Dno-langref"
+  if grep -Fq 'b.option(bool, "no-build-docs",' "$ROOTDIR/zig/build.zig"; then
+    host_build_args+=";-Dno-build-docs"
+  fi
   # Host zig2 compiles generated compiler_rt.c with -std=c99. That translation unit
   # aliases libc long-double math (sinl/cosl/...) via zig_mangled_export; clang rejects
   # those as undeclared library functions unless <math.h> is visible. Force-include it
@@ -148,6 +154,7 @@ build_host_toolchain() {
     -DCMAKE_PREFIX_PATH="$HOST_PREFIX" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_FLAGS="-include math.h" \
+    "-DZIG_EXTRA_BUILD_ARGS=$host_build_args" \
     -DZIG_TARGET_MCPU="$HOST_MCPU" \
     -DZIG_VERSION="$ZIG_VERSION"
   cmake_build
