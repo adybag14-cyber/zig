@@ -1062,3 +1062,16 @@ jobs:
             Bootstrap seed source: `${{ needs.metadata.outputs.bootstrap_seed_version }}` published `${{ needs.metadata.outputs.bootstrap_seed_date }}`
 
             This tag is intentionally updated in place. Use the per-commit `upstream-<shortsha>` releases for immutable archives.
+
+      - name: Align the rolling Git tag with the published binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.metadata.outputs.sha }}
+        run: |
+          set -euo pipefail
+          repo="repos/${GITHUB_REPOSITORY}"
+          published=$(gh api "$repo/releases/tags/latest-master" --jq .target_commitish)
+          [[ "$published" == "$SOURCE_SHA" ]]
+          gh api --method PATCH "$repo/git/refs/tags/latest-master" -f sha="$SOURCE_SHA" -F force=true --silent
+          [[ "$(gh api "$repo/git/ref/tags/latest-master" --jq .object.sha)" == "$SOURCE_SHA" ]]
