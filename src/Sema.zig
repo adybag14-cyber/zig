@@ -13521,8 +13521,8 @@ fn analyzeTupleCat(
             break :rs block.src(.{ .node_offset_bin_rhs = src_node });
 
         const values = try sema.arena.alloc(InternPool.Index, final_len);
-        for (0..lhs_len) |i| values[i] = (try lhs_value.elemValue(pt, i)).toIntern();
-        for (0..rhs_len) |i| values[lhs_len + i] = (try rhs_value.elemValue(pt, i)).toIntern();
+        for (0..lhs_len) |i| values[i] = (try lhs_value.fieldValue(pt, i)).toIntern();
+        for (0..rhs_len) |i| values[lhs_len + i] = (try rhs_value.fieldValue(pt, i)).toIntern();
 
         const tuple_val = try pt.aggregateValue(tuple_ty, values);
         return Air.internedToRef(tuple_val.toIntern());

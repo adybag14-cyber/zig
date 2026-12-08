@@ -27,6 +27,29 @@ test "tuple concatenation" {
     try comptime S.doTheTest();
 }
 
+test "undefined tuple concatenation" {
+    comptime {
+        const a: struct { u8, bool } = undefined;
+        const b: struct { u16 } = undefined;
+        const c = a ++ b;
+
+        try expectEqual(@as(usize, 3), c.len);
+        try expect(@TypeOf(c) == struct { u8, bool, u16 });
+    }
+}
+
+test "tuple concatenation with one undefined operand" {
+    comptime {
+        const a: struct { u8, bool } = undefined;
+        const b: struct { u16 } = .{42};
+
+        const lhs_undefined = a ++ b;
+        const rhs_undefined = b ++ a;
+        try expectEqual(@as(u16, 42), lhs_undefined[2]);
+        try expectEqual(@as(u16, 42), rhs_undefined[0]);
+    }
+}
+
 test "more tuple concatenation" {
     if (builtin.zig_backend == .stage2_arm) return error.SkipZigTest; // TODO
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest; // TODO
