@@ -87,6 +87,7 @@ fn countFloats(ty: Type, zcu: *Zcu) ?CountFloatsResult {
     if (!ty.hasRuntimeBits(zcu)) return .none;
     switch (ty.zigTypeTag(zcu)) {
         .@"union" => {
+            if (ty.containerLayout(zcu) == .@"bitpack") return null;
             const loaded_union = zcu.typeToUnion(ty).?;
             var result: CountFloatsResult = .none;
             for (loaded_union.field_types.get(ip)) |field_ty| {
@@ -100,6 +101,7 @@ fn countFloats(ty: Type, zcu: *Zcu) ?CountFloatsResult {
             return result;
         },
         .@"struct" => {
+            if (ty.containerLayout(zcu) == .@"bitpack") return null;
             var result: CountFloatsResult = .none;
             var field_it: InternPool.LoadedStructType.RuntimeOrderIterator = if (zcu.typeToStruct(ty)) |loaded_struct|
                 loaded_struct.iterateRuntimeOrder(ip)
@@ -127,6 +129,7 @@ pub fn getFloatArrayType(ty: Type, zcu: *Zcu) ?Type {
     const ip = &zcu.intern_pool;
     switch (ty.zigTypeTag(zcu)) {
         .@"union" => {
+            if (ty.containerLayout(zcu) == .@"bitpack") return null;
             const loaded_union = zcu.typeToUnion(ty).?;
             for (loaded_union.field_types.get(ip)) |field_ty| {
                 if (getFloatArrayType(Type.fromInterned(field_ty), zcu)) |some| return some;
@@ -134,6 +137,7 @@ pub fn getFloatArrayType(ty: Type, zcu: *Zcu) ?Type {
             return null;
         },
         .@"struct" => {
+            if (ty.containerLayout(zcu) == .@"bitpack") return null;
             var field_it: InternPool.LoadedStructType.RuntimeOrderIterator = if (zcu.typeToStruct(ty)) |loaded_struct|
                 loaded_struct.iterateRuntimeOrder(ip)
             else

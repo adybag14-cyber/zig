@@ -17221,6 +17221,33 @@ test "big bitpack struct" {
     try expect(s2.b == 2);
 }
 
+const BitpackStructInsideExternStruct = extern struct {
+    repr: bitpack union(u64) {
+        parts: bitpack struct(u64) {
+            a: u32,
+            b: u16,
+            c: u8,
+            d: u4,
+            e: u4,
+        },
+        bits: u64,
+    },
+};
+extern fn c_bitpack_struct_inside_extern_struct(BitpackStructInsideExternStruct) void;
+extern fn c_ret_bitpack_struct_inside_extern_struct() BitpackStructInsideExternStruct;
+
+test "bitpack struct inside extern struct" {
+    if (builtin.cpu.arch.isPowerpc32()) return error.SkipZigTest;
+
+    c_bitpack_struct_inside_extern_struct(.{ .repr = .{ .bits = 0x0123_4567_89ab_cdef } });
+    const result = c_ret_bitpack_struct_inside_extern_struct();
+    try expect(result.repr.parts.a == 0x89ab_cdef);
+    try expect(result.repr.parts.b == 0x4567);
+    try expect(result.repr.parts.c == 0x23);
+    try expect(result.repr.parts.d == 0x1);
+    try expect(result.repr.parts.e == 0x0);
+}
+
 const SplitStructInt = extern struct {
     a: u64,
     b: u8,

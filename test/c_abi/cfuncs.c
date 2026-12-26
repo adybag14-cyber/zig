@@ -16310,6 +16310,18 @@ void c_big_bitpack_struct(__int128 x) {
 }
 #endif
 
+struct BitpackStructInsideExternStruct {
+    uint64_t repr;
+};
+
+void c_bitpack_struct_inside_extern_struct(struct BitpackStructInsideExternStruct x) {
+    assert_or_panic(x.repr == UINT64_C(0x0123456789abcdef));
+}
+
+struct BitpackStructInsideExternStruct c_ret_bitpack_struct_inside_extern_struct(void) {
+    return (struct BitpackStructInsideExternStruct){UINT64_C(0x0123456789abcdef)};
+}
+
 struct SplitStructMixed c_ret_split_struct_mixed(void) {
     struct SplitStructMixed s = {
         .a = 1234,
