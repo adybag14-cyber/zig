@@ -5016,11 +5016,27 @@ fn zirFloat128(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Ai
 }
 
 fn zirCompileError(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!void {
-    const inst_data = sema.code.instructions.items(.data)[@backingInt(inst)].un_node;
+    const pt = sema.pt;
+    const zcu = pt.zcu;
+    const comp = zcu.comp;
+    const gpa = comp.gpa;
+
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    const writer = &aw.writer;
+
+    const inst_data = sema.code.instructions.items(.data)[@backingInt(inst)].pl_node;
+    const extra = sema.code.extraData(Zir.Inst.MultiOp, inst_data.payload_index);
+    const args = sema.code.refSlice(extra.end, extra.data.operands_len);
+
+    for (args, 0..) |arg_ref, i| {
+        const arg_src = block.builtinCallArgSrc(inst_data.src_node, @intCast(i));
+        const part = try sema.resolveConstString(block, arg_src, arg_ref, .{ .simple = .compile_error_string });
+        writer.writeAll(part) catch return error.OutOfMemory;
+    }
+
     const src = block.nodeOffset(inst_data.src_node);
-    const operand_src = block.builtinCallArgSrc(inst_data.src_node, 0);
-    const msg = try sema.resolveConstString(block, operand_src, inst_data.operand, .{ .simple = .compile_error_string });
-    return sema.fail(block, src, "{s}", .{msg});
+    return sema.fail(block, src, "{s}", .{aw.written()});
 }
 
 fn zirCompileLog(

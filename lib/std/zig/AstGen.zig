@@ -9264,7 +9264,7 @@ fn builtinCall(
             return rvalue(gz, ri, result, node);
         },
 
-        .compile_error => return compileError(gz, scope, ri, node, .{ .rl = .{ .coerced_ty = .slice_const_u8_type } }, params[0]),
+        .compile_error => return compileError(gz, scope, ri, node, params),
 
         // zig fmt: off
         .This                    => return rvalue(gz, ri, try gz.addNodeExtended(.this,                    node), node),
@@ -9901,11 +9901,21 @@ fn compileError(
     scope: *Scope,
     ri: ResultInfo,
     node: Ast.Node.Index,
-    operand_ri: ResultInfo,
-    operand_node: Ast.Node.Index,
+    args: []const Ast.Node.Index,
 ) InnerError!Zir.Inst.Ref {
-    const operand = try comptimeExpr(gz, scope, operand_ri, operand_node, .compile_error_string);
-    const result = try gz.addUnNode(.compile_error, operand, node);
+    if (args.len < 1) {
+        return gz.astgen.failNode(node, "expected at least 1 argument, found 0", .{});
+    }
+    const payload_index = try addExtra(gz.astgen, Zir.Inst.MultiOp{
+        .operands_len = @intCast(args.len),
+    });
+    var extra_index = try reserveExtra(gz.astgen, args.len);
+    for (args) |arg| {
+        const param_ref = try comptimeExpr(gz, scope, .{ .rl = .{ .coerced_ty = .slice_const_u8_type } }, arg, .compile_error_string);
+        gz.astgen.extra.items[extra_index] = @backingInt(param_ref);
+        extra_index += 1;
+    }
+    const result = try gz.addPlNodePayloadIndex(.compile_error, node, payload_index);
     return rvalue(gz, ri, result, node);
 }
 
