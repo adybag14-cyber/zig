@@ -810,13 +810,7 @@ fn builtinCall(astrl: *AstRlAnnotate, block: ?*Block, ri: ResultInfo, node: Ast.
             _ = try astrl.expr(args[0], block, ResultInfo.type_only);
             return false;
         },
-        .compile_error => {
-            for (args) |arg_node| {
-                _ = try astrl.expr(arg_node, block, ResultInfo.type_only);
-            }
-            return false;
-        },
-        .compile_log, .TypeOf => {
+        .compile_log, .compile_error, .TypeOf => {
             for (args) |arg_node| {
                 _ = try astrl.expr(arg_node, block, ResultInfo.none);
             }

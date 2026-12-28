@@ -1,0 +1,18 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+const A = struct {};
+const B = enum {};
+export fn foo() void {
+    @compileError("Expected type ", A, " or ", u32, ", found ", B);
+}
+#}
+#update
+#check errors {
+test.zig:4:5: error: Expected type 'test.A' or 'u32', found 'test.B'
+test.zig:1:11: note: struct 'test.A' declared here
+test.zig:2:11: note: enum 'test.B' declared here
+#}

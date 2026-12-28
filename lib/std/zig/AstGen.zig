@@ -9911,7 +9911,7 @@ fn compileError(
     });
     var extra_index = try reserveExtra(gz.astgen, args.len);
     for (args) |arg| {
-        const param_ref = try comptimeExpr(gz, scope, .{ .rl = .{ .coerced_ty = .slice_const_u8_type } }, arg, .compile_error_string);
+        const param_ref = try comptimeExpr(gz, scope, .{ .rl = .none }, arg, .operand_compileError);
         gz.astgen.extra.items[extra_index] = @backingInt(param_ref);
         extra_index += 1;
     }
