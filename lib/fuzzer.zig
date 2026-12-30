@@ -2195,7 +2195,7 @@ export fn fuzzer_coverage() abi.Coverage {
 
 export fn fuzzer_main(
     n_tests: u32,
-    seed: u32,
+    seed: u64,
     limit_kind: abi.LimitKind,
     amount_or_instance: u64,
 ) void {

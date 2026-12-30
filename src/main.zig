@@ -4575,7 +4575,7 @@ fn runOrTest(
         if (arg_mode == .zig_test) {
             try argv.append(
                 gpa,
-                try arena.print("--seed=0x{x}", .{randInt(io, u32)}),
+                try arena.print("--seed=0x{x}", .{randInt(io, u64)}),
             );
         }
     } else {
@@ -4984,7 +4984,7 @@ fn jitCmdInner(
     if (options.prepend_global_cache_path)
         child_argv.appendAssumeCapacity(try arena.print("--global-cache={s}", .{dirs.global_cache.path orelse "."}));
     if (options.prepend_seed)
-        child_argv.appendAssumeCapacity(try arena.print("--seed=0x{x}", .{randInt(io, u32)}));
+        child_argv.appendAssumeCapacity(try arena.print("--seed=0x{x}", .{randInt(io, u64)}));
 
     child_argv.appendSliceAssumeCapacity(args[args_i..]);
 
