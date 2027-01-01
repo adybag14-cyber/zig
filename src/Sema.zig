@@ -28991,7 +28991,7 @@ fn coerceExtra(
         },
         .array => switch (inst_ty.zigTypeTag(zcu)) {
             .array => array_to_array: {
-                // Array coercions are allowed only if the child is IMC and the sentinel is unchanged or removed.
+                // Array coercions are allowed only if the child is IMC.
                 if (.ok != try sema.coerceInMemoryAllowed(
                     block,
                     dest_ty.childType(zcu),
@@ -29003,13 +29003,6 @@ fn coerceExtra(
                     null,
                 )) {
                     break :array_to_array;
-                }
-
-                if (dest_ty.sentinel(zcu)) |dest_sent| {
-                    const src_sent = inst_ty.sentinel(zcu) orelse break :array_to_array;
-                    if (dest_sent.toIntern() != (try pt.getCoerced(src_sent, dest_ty.childType(zcu))).toIntern()) {
-                        break :array_to_array;
-                    }
                 }
 
                 return sema.coerceArrayLike(block, dest_ty, dest_ty_src, inst, inst_src);

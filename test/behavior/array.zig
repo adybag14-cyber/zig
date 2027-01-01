@@ -1118,3 +1118,67 @@ test "concat undef OPV arrays" {
     comptime assert(c[1] == {});
     comptime assert(c[2] == {});
 }
+
+test "array initialization changes sentinal" {
+    try testArrayInitializationChangesSentinal();
+    try comptime testArrayInitializationChangesSentinal();
+}
+
+fn testArrayInitializationChangesSentinal() !void {
+    var a: [3:0]u8 = .{ 1, 2, 3 };
+    _ = &a;
+    var b: [3:255]u8 = a;
+    _ = &b;
+
+    try expect(a[0] == 1);
+    try expect(a[1] == 2);
+    try expect(a[2] == 3);
+    try expect(a[3] == 0);
+
+    try expect(b[0] == 1);
+    try expect(b[1] == 2);
+    try expect(b[2] == 3);
+    try expect(b[3] == 255);
+}
+
+test "array initialization removes sentinal" {
+    try testArrayInitializationRemovesSentinal();
+    try comptime testArrayInitializationRemovesSentinal();
+}
+
+fn testArrayInitializationRemovesSentinal() !void {
+    var a: [3:0]u8 = .{ 1, 2, 3 };
+    _ = &a;
+    var b: [3]u8 = a;
+    _ = &b;
+
+    try expect(a[0] == 1);
+    try expect(a[1] == 2);
+    try expect(a[2] == 3);
+    try expect(a[3] == 0);
+
+    try expect(b[0] == 1);
+    try expect(b[1] == 2);
+    try expect(b[2] == 3);
+}
+
+test "array initialization adds sentinal" {
+    try testArrayInitializationAddsSentinal();
+    try comptime testArrayInitializationAddsSentinal();
+}
+
+fn testArrayInitializationAddsSentinal() !void {
+    var a: [3]u8 = .{ 1, 2, 3 };
+    _ = &a;
+    var b: [3:0]u8 = a;
+    _ = &b;
+
+    try expect(a[0] == 1);
+    try expect(a[1] == 2);
+    try expect(a[2] == 3);
+
+    try expect(b[0] == 1);
+    try expect(b[1] == 2);
+    try expect(b[2] == 3);
+    try expect(b[3] == 0);
+}
