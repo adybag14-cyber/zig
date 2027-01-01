@@ -4934,6 +4934,9 @@ pub fn addRunnerTests(
     const tests_path = b.path(tests);
     b.dependOnDirectoryContents(tests_path);
 
+    const resolved_targets = b.allocator.alloc(std.Build.ResolvedTarget, matrix.len) catch @panic("OOM");
+    for (matrix, resolved_targets) |test_target, *resolved_target|
+        resolved_target.* = b.resolveTargetQuery(test_target.toQuery());
     var tests_dir = try b.root().openDir(b.graph.io, tests, .{ .iterate = true });
     defer tests_dir.close(b.graph.io);
     var test_it = tests_dir.iterate();
@@ -4976,12 +4979,10 @@ pub fn addRunnerTests(
 
             if (options.no_matrix) run.addArg("--no-matrix");
             run.addArg(b.fmt("--batch={d}/{d}", .{ batch_index, batch_len }));
-            for (matrix) |test_target| {
+            for (matrix, resolved_targets) |test_target, resolved_target| {
                 const target_str = b.fmt("{f}", .{test_target});
 
                 const skip = skip: {
-                    const resolved_target = b.resolveTargetQuery(test_target.toQuery());
-
                     if (!options.test_extra_targets and test_target.extra) break :skip true;
 
                     if (options.skip_non_native and !std.zig.target.isNative(
