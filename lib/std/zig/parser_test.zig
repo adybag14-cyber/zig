@@ -100,6 +100,69 @@ test "zig fmt: migrate remove semicolons" {
     );
 }
 
+test "zig fmt: comments after nested statements without semicolons" {
+    try testTransform(
+        \\test {
+        \\    inline for (items) |item|
+        \\        for (map.keys()) |key| {
+        \\            _ = item;
+        \\            _ = key;
+        \\        }
+        \\
+        \\    // Comment for the next block
+        \\    // Next comment line
+        \\    foo();
+        \\
+        \\    inline for (items) |item|
+        \\        for (map.keys()) |key| {
+        \\            _ = item;
+        \\            _ = key;
+        \\        };
+        \\
+        \\    // Comment after removed semicolon
+        \\    foo();
+        \\
+        \\    inline for (items) |item|
+        \\        switch (item) {
+        \\            else => {},
+        \\        }
+        \\
+        \\    // Comment after nested switch
+        \\    foo();
+        \\}
+    ,
+        \\test {
+        \\    inline for (items) |item|
+        \\        for (map.keys()) |key| {
+        \\            _ = item;
+        \\            _ = key;
+        \\        }
+        \\
+        \\    // Comment for the next block
+        \\    // Next comment line
+        \\    foo();
+        \\
+        \\    inline for (items) |item|
+        \\        for (map.keys()) |key| {
+        \\            _ = item;
+        \\            _ = key;
+        \\        }
+        \\
+        \\    // Comment after removed semicolon
+        \\    foo();
+        \\
+        \\    inline for (items) |item|
+        \\        switch (item) {
+        \\            else => {},
+        \\        }
+        \\
+        \\    // Comment after nested switch
+        \\    foo();
+        \\}
+        \\
+    );
+}
+
 test "zig fmt: remove extra whitespace at start and end of file with comment between" {
     try testTransform(
         \\

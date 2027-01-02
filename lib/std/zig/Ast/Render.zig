@@ -2979,7 +2979,11 @@ fn renderSpace(r: *Render, token_index: Ast.TokenIndex, lexeme_len: usize, space
     if (space == .comma and next_token_tag != .comma) {
         try ais.writeByte(',');
     }
-    if (space == .semicolon or space == .comma) ais.enableSpaceMode(space);
+    switch (space) {
+        .semicolon, .maybe_remove_semicolon, .remove_semicolon => ais.enableSpaceMode(.semicolon),
+        .comma => ais.enableSpaceMode(.comma),
+        else => {},
+    }
     defer ais.disableSpaceMode();
     const comment = try renderComments(
         r,
