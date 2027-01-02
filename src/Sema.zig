@@ -5017,11 +5017,68 @@ fn zirFloat128(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Ai
 }
 
 fn zirCompileError(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!void {
-    const inst_data = sema.code.instructions.items(.data)[@backingInt(inst)].un_node;
+    const pt = sema.pt;
+    const zcu = pt.zcu;
+    const comp = zcu.comp;
+    const gpa = comp.gpa;
+
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    const writer = &aw.writer;
+
+    var note_types: std.ArrayList(Type) = .empty;
+    defer note_types.deinit(gpa);
+
+    const inst_data = sema.code.instructions.items(.data)[@backingInt(inst)].pl_node;
+    const extra = sema.code.extraData(Zir.Inst.MultiOp, inst_data.payload_index);
+    const args = sema.code.refSlice(extra.end, extra.data.operands_len);
+
+    for (args, 0..) |arg_ref, i| {
+        const arg_src = block.builtinCallArgSrc(inst_data.src_node, @intCast(i));
+        const arg = sema.resolveInst(arg_ref);
+
+        if (sema.typeOf(arg).eql(.type)) {
+            const ty = try sema.analyzeAsType(block, arg_src, .operand_compileError, arg);
+            writer.print("'{f}'", .{ty.fmt(zcu)}) catch return error.OutOfMemory;
+            try note_types.append(gpa, ty);
+        } else {
+            const coerced_inst = sema.coerceExtra(
+                block,
+                .slice_const_u8,
+                arg,
+                arg_src,
+                .{ .report_err = false },
+            ) catch |err| switch (err) {
+                error.NotCoercible => return sema.fail(
+                    block,
+                    arg_src,
+                    "expected 'type' or value coercible to '[]const u8', found '{f}'",
+                    .{sema.typeOf(arg).fmt(zcu)},
+                ),
+                else => |e| return e,
+            };
+            const reason: ComptimeReason = .{ .simple = .operand_compileError };
+            const slice_val = try sema.resolveConstDefinedValue(block, arg_src, coerced_inst, reason);
+            const arr_val = try sema.derefSliceAsArray(block, arg_src, slice_val, reason);
+            const str = try arr_val.toAllocatedBytes(arr_val.typeOf(pt.zcu), sema.arena, pt);
+            writer.writeAll(str) catch return error.OutOfMemory;
+        }
+    }
+
     const src = block.nodeOffset(inst_data.src_node);
-    const operand_src = block.builtinCallArgSrc(inst_data.src_node, 0);
-    const msg = try sema.resolveConstString(block, operand_src, inst_data.operand, .{ .simple = .compile_error_string });
-    return sema.fail(block, src, "{s}", .{msg});
+    return sema.failWithOwnedErrorMsg(block, msg: {
+        const msg = try sema.errMsg(src, "{s}", .{aw.written()});
+        errdefer msg.destroy(sema.gpa);
+        for (note_types.items) |ty| {
+            try sema.errNote(
+                ty.srcLocOrNull(zcu) orelse continue,
+                msg,
+                "{t} '{f}' declared here",
+                .{ ty.zigTypeTag(zcu), ty.fmt(zcu) },
+            );
+        }
+        break :msg msg;
+    });
 }
 
 fn zirCompileLog(

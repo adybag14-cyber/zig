@@ -4662,16 +4662,26 @@ fn cmpxchgWeakButNotAtomic(comptime T: type, ptr: *T, expected_value: T, new_val
     {#header_close#}
 
     {#header_open|@compileError#}
-    <pre>{#syntax#}@compileError(comptime msg: []const u8) noreturn{#endsyntax#}</pre>
+    <pre>{#syntax#}@compileError(...) noreturn{#endsyntax#}</pre>
     <p>
-    This function, when semantically analyzed, causes a compile error with the
-    message {#syntax#}msg{#endsyntax#}.
+    This function, when semantically analyzed, causes a compile error.
+    </p>
+    <p>
+    {#syntax#}@compileError{#endsyntax#} accepts one or more comptime-known
+    arguments. Arguments must be
+    {#link|coercible|Type-Coercion-Slices-Arrays-and-Pointers#} to
+    {#syntax#}[]const u8{#endsyntax#} or be of type {#syntax#}type{#endsyntax#}.
+    The error message is constructed by concatenating the argument strings,
+    converting types to their name in single quotes. If a type has a
+    declaration location, the compiler adds a note pointing to it.
     </p>
     <p>
     There are several ways that code avoids being semantically checked, such as
-    using {#syntax#}if{#endsyntax#} or {#syntax#}switch{#endsyntax#} with compile time constants,
-            and {#syntax#}comptime{#endsyntax#} functions.
+    using {#syntax#}if{#endsyntax#} or {#syntax#}switch{#endsyntax#} with
+    compile time constants, and {#syntax#}comptime{#endsyntax#} functions.
     </p>
+    {#code|test_compileError_builtin.zig#}
+
     {#header_close#}
 
     {#header_open|@compileLog#}

@@ -1,0 +1,14 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+export fn foo() void {
+    @compileError(10);
+}
+#}
+#update
+#check errors {
+test.zig:2:19: error: expected 'type' or value coercible to '[]const u8', found 'comptime_int'
+#}
