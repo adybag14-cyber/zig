@@ -5532,8 +5532,21 @@ fn dirOpenDirPosix(
         },
     };
 
-    if (@hasField(posix.O, "PATH") and !options.iterate)
-        flags.PATH = true;
+    if (!options.iterate) {
+        // O_PATH returns a lightweight fd that requires minimal permissions
+        // and prevents directory iteration.
+        if (@hasField(posix.O, "PATH")) {
+            flags.PATH = true;
+        } else switch (native_os) {
+            // Apple *OS don't provide O_PATH but provide O_SEARCH (O_EXEC and O_DIRECTORY).
+            // Like O_PATH, this prevents directory iteration and doeesn't require read
+            // permissions, but unlike O_PATH it requires execute permissions at open time.
+            .driverkit, .ios, .maccatalyst, .macos, .tvos, .visionos, .watchos => {
+                flags.EXEC = true;
+            },
+            else => {},
+        }
+    }
 
     const mode: posix.mode_t = 0;
 

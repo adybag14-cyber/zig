@@ -449,7 +449,8 @@ test "rename smoke test" {
     const base_path = try tmp.dir.realPathFileAlloc(io, ".", gpa);
     defer gpa.free(base_path);
 
-    const mode: posix.mode_t = 0o666;
+    const mode_file: posix.mode_t = 0o666;
+    const mode_dir: posix.mode_t = 0o777;
 
     {
         // Create some file using `open`.
@@ -458,7 +459,7 @@ test "rename smoke test" {
         const file = try Io.Dir.cwd().createFile(io, file_path, .{
             .read = true,
             .exclusive = true,
-            .permissions = .fromMode(mode),
+            .permissions = .fromMode(mode_file),
         });
         file.close(io);
 
@@ -487,7 +488,7 @@ test "rename smoke test" {
         // Create some directory
         const file_path = try Dir.path.join(gpa, &.{ base_path, "some_dir" });
         defer gpa.free(file_path);
-        try Io.Dir.createDirAbsolute(io, file_path, .fromMode(mode));
+        try Io.Dir.createDirAbsolute(io, file_path, .fromMode(mode_dir));
 
         // Rename the directory
         const new_file_path = try Dir.path.join(gpa, &.{ base_path, "some_other_dir" });
