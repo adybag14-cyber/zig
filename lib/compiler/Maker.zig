@@ -1322,7 +1322,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) ConfigureError!ScannedCon
         // big block here to ensure the cleanup gets run when we extract out our argv.
         {
             {
-                const fetch_prog_node = options.parent_progress_node.start("Fetch Packages", 0);
+                const fetch_prog_node = options.parent_progress_node.start("Fetch Packages", 1);
                 defer fetch_prog_node.end();
 
                 // Reset fork match counts.
@@ -2229,6 +2229,7 @@ fn cmdFetch(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
 
     var root_prog_node = std.Progress.start(io, .{
         .root_name = "Fetch",
+        .estimated_total_items = 1,
     });
     defer root_prog_node.end();
 
@@ -2302,10 +2303,18 @@ fn cmdFetch(gpa: Allocator, graph: *Graph, args: []const []const u8) !void {
     };
     defer fetch.deinit();
 
-    fetch.run() catch |err| switch (err) {
-        error.OutOfMemory, error.Canceled => |e| return e,
-        error.FetchFailed => {}, // error bundle checked below
-    };
+    {
+        const prog_node = root_prog_node.start(switch (save) {
+            .no => null,
+            .yes, .exact => |opt_name| opt_name,
+        } orelse "root package", 0);
+        defer prog_node.end();
+
+        fetch.run(prog_node) catch |err| switch (err) {
+            error.OutOfMemory, error.Canceled => |e| return e,
+            error.FetchFailed => {}, // error bundle checked below
+        };
+    }
 
     try job_queue.group.await(io);
 
@@ -3034,14 +3043,21 @@ fn makeSteps(
         var initial_set: std.ArrayList(Configuration.Step.Index) = .empty;
         defer initial_set.deinit(gpa);
         try initial_set.ensureUnusedCapacity(gpa, step_stack.count());
+
+        var step_count: usize = 0;
+
         for (step_stack.keys()) |step_index| {
             const s = maker.stepByIndex(step_index);
-            if (s.state == .precheck_done and s.pending_deps == 0) {
-                initial_set.appendAssumeCapacity(step_index);
+            if (s.state == .precheck_done) {
+                if (s.pending_deps == 0) {
+                    initial_set.appendAssumeCapacity(step_index);
+                }
+
+                step_count += 1;
             }
         }
 
-        const step_prog = parent_progress_node.start("steps", step_stack.count());
+        const step_prog = parent_progress_node.start("steps", step_count);
         defer step_prog.end();
 
         var group: Io.Group = .init;

@@ -582,7 +582,7 @@ pub const RunError = error{
     FetchFailed,
 } || Io.Cancelable || Allocator.Error;
 
-pub fn run(f: *Fetch) RunError!void {
+pub fn run(f: *Fetch, prog_node: std.Progress.Node) RunError!void {
     const job_queue = f.job_queue;
     const io = job_queue.io;
     const eb = &f.error_bundle;
@@ -630,25 +630,25 @@ pub fn run(f: *Fetch) RunError!void {
         .cli_arg => |cli_arg| {
             const dir_err = if (Io.Dir.cwd().openDir(io, cli_arg, .{ .iterate = true })) |dir| {
                 var resource: Resource = .{ .dir = dir };
-                return f.runResource(cli_arg, &resource, null, false);
+                return f.runResource(cli_arg, &resource, null, false, prog_node);
             } else |err| err;
 
             const file_err = if (dir_err == error.NotDir) e: {
                 if (Io.Dir.cwd().openFile(io, cli_arg, .{})) |file| {
                     var resource: Resource = .{ .file = file.reader(io, &resource_buffer) };
-                    return f.runResource(cli_arg, &resource, null, false);
+                    return f.runResource(cli_arg, &resource, null, false, prog_node);
                 } else |err| break :e err;
             } else dir_err;
 
             const uri_err = if (std.Uri.parse(cli_arg)) |uri| {
                 var resource: Resource = undefined;
                 try f.initResource(uri, &resource, &resource_buffer);
-                return f.runResource(try uri.path.toRawMaybeAlloc(arena), &resource, null, false);
+                return f.runResource(try uri.path.toRawMaybeAlloc(arena), &resource, null, false, prog_node);
             } else |err| err;
 
             const package_hash_validation = Package.Hash.validate(cli_arg);
             if (package_hash_validation == .ok) {
-                runResourceFromGlobalCache(f, .fromSlice(cli_arg), &resource_buffer) catch |err| switch (err) {
+                runResourceFromGlobalCache(f, .fromSlice(cli_arg), &resource_buffer, prog_node) catch |err| switch (err) {
                     else => |e| return e,
                     error.FileNotFound => {
                         return f.fail(0, try eb.printString("package {s} not found in global cache", .{cli_arg}));
@@ -719,7 +719,7 @@ pub fn run(f: *Fetch) RunError!void {
             .unavailable => unreachable,
         }
 
-        if (runResourceFromGlobalCache(f, expected_hash, &resource_buffer)) |_| {
+        if (runResourceFromGlobalCache(f, expected_hash, &resource_buffer, prog_node)) {
             return;
         } else |err| switch (err) {
             else => |e| return e,
@@ -740,13 +740,14 @@ pub fn run(f: *Fetch) RunError!void {
     );
     var resource: Resource = undefined;
     try f.initResource(uri, &resource, &resource_buffer);
-    return f.runResource(try uri.path.toRawMaybeAlloc(arena), &resource, remote.hash, false);
+    return f.runResource(try uri.path.toRawMaybeAlloc(arena), &resource, remote.hash, false, prog_node);
 }
 
 fn runResourceFromGlobalCache(
     f: *Fetch,
     expected_hash: Package.Hash,
     resource_buffer: []u8,
+    prog_node: std.Progress.Node,
 ) (RunError || error{FileNotFound})!void {
     const job_queue = f.job_queue;
     const io = job_queue.io;
@@ -762,7 +763,7 @@ fn runResourceFromGlobalCache(
     if (cached_tarball_path.root_dir.handle.openFile(io, cached_tarball_path.sub_path, .{})) |file| {
         log.debug("found global cached tarball {f}", .{cached_tarball_path});
         var resource: Resource = .{ .file = file.reader(io, resource_buffer) };
-        return f.runResource(cached_tarball_sub_path, &resource, expected_hash, true);
+        return f.runResource(cached_tarball_sub_path, &resource, expected_hash, true, prog_node);
     } else |err| switch (err) {
         error.FileNotFound => |e| {
             log.debug("FileNotFound: {f}", .{cached_tarball_path});
@@ -792,6 +793,7 @@ fn runResource(
     resource: *Resource,
     remote_hash: ?Package.Hash,
     disable_recompress: bool,
+    prog_node: std.Progress.Node,
 ) RunError!void {
     const job_queue = f.job_queue;
     assert(!job_queue.read_only);
@@ -836,7 +838,7 @@ fn runResource(
         defer tmp_directory.handle.close(io);
 
         // Fetch and unpack a resource into a temporary directory.
-        var unpack_result = try unpackResource(f, resource, uri_path, tmp_directory);
+        var unpack_result = try unpackResource(f, resource, uri_path, tmp_directory, prog_node);
 
         const pkg_path: Path = .{ .root_dir = tmp_directory, .sub_path = unpack_result.root_dir };
 
@@ -888,6 +890,8 @@ fn runResource(
     f.remote_package_root = f.package_root;
 
     if (!disable_recompress) {
+        job_queue.prog_node.increaseEstimatedTotalItems(1);
+
         // Spin off a task to recompress the tarball, with filtered files deleted, into
         // the global cache.
         job_queue.group.async(io, JobQueue.recompress, .{ job_queue, computed_package_hash, f.package_root });
@@ -1198,7 +1202,7 @@ pub fn workerRun(f: *Fetch, prog_name: []const u8) Io.Cancelable!void {
     const prog_node = f.prog_node.start(prog_name, 0);
     defer prog_node.end();
 
-    run(f) catch |err| switch (err) {
+    run(f, prog_node) catch |err| switch (err) {
         error.OutOfMemory => f.oom_flag = true,
         error.Canceled => |e| return e,
         error.FetchFailed => {
@@ -1484,6 +1488,7 @@ fn unpackResource(
     resource: *Resource,
     uri_path: []const u8,
     tmp_directory: Directory,
+    prog_node: std.Progress.Node,
 ) RunError!UnpackResult {
     const eb = &f.error_bundle;
     const file_type = switch (resource.*) {
@@ -1588,7 +1593,7 @@ fn unpackResource(
             });
             return try unpackTarball(f, tmp_directory.handle, &decompress.reader);
         },
-        .git_pack => return unpackGitPack(f, tmp_directory.handle, &resource.git) catch |err| switch (err) {
+        .git_pack => return unpackGitPack(f, tmp_directory.handle, &resource.git, prog_node) catch |err| switch (err) {
             error.FetchFailed, error.OutOfMemory => |e| return e,
             else => |e| return f.fail(f.locationTok(), try eb.printString("unable to unpack git files: {t}", .{e})),
         },
@@ -1727,7 +1732,7 @@ fn unzip(
     return .{ .root_dir = diagnostics.root_dir };
 }
 
-fn unpackGitPack(f: *Fetch, out_dir: Io.Dir, resource: *Resource.Git) anyerror!UnpackResult {
+fn unpackGitPack(f: *Fetch, out_dir: Io.Dir, resource: *Resource.Git, prog_node: std.Progress.Node) anyerror!UnpackResult {
     const io = f.job_queue.io;
     const arena = f.arena.allocator();
     // TODO don't try to get a gpa from an arena. expose this dependency higher up
@@ -1758,14 +1763,14 @@ fn unpackGitPack(f: *Fetch, out_dir: Io.Dir, resource: *Resource.Git) anyerror!U
         var index_file_buffer: [2000]u8 = undefined;
         var index_file_writer = index_file.writer(io, &index_file_buffer);
         {
-            const index_prog_node = f.prog_node.start("Index pack", 0);
+            const index_prog_node = prog_node.start("Index pack", 0);
             defer index_prog_node.end();
             try git.indexPack(gpa, object_format, &pack_file_reader, &index_file_writer, .{});
         }
 
         {
             var index_file_reader = index_file.reader(io, &index_file_buffer);
-            const checkout_prog_node = f.prog_node.start("Checkout", 0);
+            const checkout_prog_node = prog_node.start("Checkout", 0);
             defer checkout_prog_node.end();
             var repository: git.Repository = undefined;
             try repository.init(gpa, object_format, &pack_file_reader, &index_file_reader);
