@@ -521,17 +521,17 @@ test parseUnsigned {
 }
 
 /// Parses a number like '2G', '2Gi', or '2GiB'.
-pub fn parseIntSizeSuffix(buf: []const u8, digit_base: u8) ParseIntError!usize {
+pub fn parseIntSizeSuffix(buf: []const u8, digit_base: u8) ParseIntError!u64 {
     var without_B = buf;
     if (mem.endsWith(u8, buf, "B")) without_B.len -= 1;
     var without_i = without_B;
-    var magnitude_base: usize = 1000;
+    var magnitude_base: u64 = 1000;
     if (mem.endsWith(u8, without_B, "i")) {
         without_i.len -= 1;
         magnitude_base = 1024;
     }
     if (without_i.len == 0) return error.InvalidCharacter;
-    const orders_of_magnitude: usize = switch (without_i[without_i.len - 1]) {
+    const orders_of_magnitude: u64 = switch (without_i[without_i.len - 1]) {
         'k', 'K' => 1,
         'M' => 2,
         'G' => 3,
@@ -550,12 +550,12 @@ pub fn parseIntSizeSuffix(buf: []const u8, digit_base: u8) ParseIntError!usize {
     } else if (without_i.len != without_B.len) {
         return error.InvalidCharacter;
     }
-    const multiplier = math.powi(usize, magnitude_base, orders_of_magnitude) catch |err| switch (err) {
+    const multiplier = math.powi(u64, magnitude_base, orders_of_magnitude) catch |err| switch (err) {
         error.Underflow => unreachable,
         error.Overflow => |e| return e,
     };
-    const number = try std.fmt.parseInt(usize, without_suffix, digit_base);
-    return math.mul(usize, number, multiplier);
+    const number = try std.fmt.parseInt(u64, without_suffix, digit_base);
+    return math.mul(u64, number, multiplier);
 }
 
 test parseIntSizeSuffix {
