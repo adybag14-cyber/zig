@@ -1593,7 +1593,7 @@ pub const MaxRss = enum(u32) {
     _,
 
     pub fn toBytes(mr: MaxRss) u64 {
-        const x: usize = @backingInt(mr);
+        const x: u64 = @backingInt(mr);
         return x << 8;
     }
 
